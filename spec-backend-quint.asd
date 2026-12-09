@@ -1,7 +1,7 @@
 (defsystem "spec-backend-quint"
   :version "0.1.1"
   :description "Quint backend for spec-protocol: emit .qnt, drive quint typecheck/run/test/verify/compile"
-  :author "egao1980"
+  :author "Nikolai Matiushev"
   :license "MIT"
   :depends-on ("spec-protocol" "process-protocol" "json-protocol" (:version "cl-stack-pathlib" "0.3.0") "babel")
   :serial t
