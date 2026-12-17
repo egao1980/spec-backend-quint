@@ -14,11 +14,18 @@
 (defvar *java-home* (uiop:getenv "JAVA_HOME"))
 (defvar *tla2tools* (uiop:getenv "TLA2TOOLS"))
 
+(defvar *quint-timeout* 1800
+  "Seconds one quint call may run (NIL = no limit); the default of :TIMEOUT
+in MAKE-QUINT-BACKEND. Past it the process tree is killed and
+SPEC-TOOL-ERROR is signalled.")
+
 (defclass quint-backend (spec-backend)
   ((program :initarg :program :initform *quint-program* :reader backend-program)
    (directory :initarg :directory :initform nil :reader backend-directory
               :documentation "Work directory; NIL = fresh temp directory per call")
-   (keep-files :initarg :keep-files :initform nil :reader backend-keep-files)))
+   (keep-files :initarg :keep-files :initform nil :reader backend-keep-files)
+   (timeout :initarg :timeout :initform *quint-timeout* :reader backend-timeout
+            :documentation "Seconds per quint call, NIL = no limit")))
 
 (defun make-quint-backend (&rest initargs)
   (apply #'make-instance 'quint-backend initargs))
@@ -32,27 +39,31 @@
   (if (and octets (plusp (length octets))) (babel:octets-to-string octets :encoding :utf-8) ""))
 
 (defun %environment-with-java ()
-  "Current environment with JAVA_HOME/bin first on PATH, or NIL to inherit unchanged."
+  "Environment entries that put JAVA_HOME/bin first on PATH, or NIL to inherit unchanged."
   (when *java-home*
-    (let* ((bin (format nil "~a/bin" (string-right-trim "/" *java-home*)))
-           (env #+sbcl (sb-ext:posix-environ) #-sbcl nil))
-      (when env
-        (cons (format nil "PATH=~a:~a" bin (or (uiop:getenv "PATH") ""))
-              (cons (format nil "JAVA_HOME=~a" *java-home*)
-                    (remove-if (lambda (s) (or (uiop:string-prefix-p "PATH=" s) (uiop:string-prefix-p "JAVA_HOME=" s)))
-                               env)))))))
+    (let ((bin (format nil "~a/bin" (string-right-trim "/" *java-home*))))
+      (list (cons "PATH" (format nil "~a:~a" bin (or (uiop:getenv "PATH") "")))
+            (cons "JAVA_HOME" *java-home*)))))
 
 (defun run-quint (backend subcommand args &key directory java)
-  "-> (values exit-code stdout stderr). Signals SPEC-TOOL-MISSING-ERROR when quint cannot start."
-  (let ((command (append (list (backend-program backend) subcommand) args)))
+  "-> (values exit-code stdout stderr). COMMAND is an argument list, never a
+shell line. Signals SPEC-TOOL-MISSING-ERROR when quint cannot start and
+SPEC-TOOL-ERROR when it runs past the backend's timeout (its process tree
+is killed)."
+  (let ((command (append (list (backend-program backend) subcommand) args))
+        (timeout (backend-timeout backend)))
     (handler-case
         (multiple-value-bind (code out err)
             (apply #'process-protocol:run command
+                   :timeout timeout :process-group t
                    (append (when directory (list :directory directory))
                            (when java (let ((env (%environment-with-java))) (when env (list :env env))))))
           (when (eql code 127)
             (error 'spec-tool-missing-error :program (backend-program backend) :message (%text err)))
           (values code (%text out) (%text err)))
+      (process-protocol:process-timeout-error ()
+        (error 'spec-tool-error
+               :message (format nil "quint ~a ran past ~a s" subcommand timeout)))
       (process-protocol:process-error (c)
         (error 'spec-tool-missing-error :program (backend-program backend)
                                         :message (process-protocol:process-error-message c))))))
@@ -83,7 +94,9 @@
   `(%call-with-workdir ,backend (lambda (,dir) ,@body)))
 
 (defun %write-spec (module dir)
-  (let ((file (merge-pathnames (format nil "~a.qnt" (module-name module)) dir)))
+  "Write MODULE's Quint text to DIR/<module name>.qnt. The name is a Quint
+identifier (EMIT-MODULE checks), so the file stays inside DIR."
+  (let ((file (merge-pathnames (format nil "~a.qnt" (%module-name module)) dir)))
     (with-open-file (out file :direction :output :if-exists :supersede :external-format :utf-8)
       (emit-module module out))
     file))
@@ -128,12 +141,14 @@
   (when value (list name (if (stringp value) value (princ-to-string value)))))
 
 (defun %names (module names &optional (decls (module-invariants module)))
-  "Spec names for NAMES (symbols / strings). :ALL and NIL mean all invariant decls."
-  (cond ((or (null names) (eq names :all)) (mapcar #'decl-name decls))
+  "Spec names for NAMES (symbols / strings). :ALL and NIL mean all invariant decls.
+A string is passed as is: quint takes an expression there (one argv element,
+never module text)."
+  (cond ((or (null names) (eq names :all)) (mapcar #'%decl-name decls))
         (t (mapcar (lambda (n) (if (stringp n)
                                    n
                                    (let ((d (module-find-decl module n)))
-                                     (if d (decl-name d) (mangle-name n)))))
+                                     (if d (%decl-name d) (%name n)))))
                    names))))
 
 (defun %load-traces (dir)
@@ -211,7 +226,7 @@
   (with-workdir (dir backend)
     (let* ((file (%write-spec module dir))
            (out-file (merge-pathnames "test.json" dir))
-           (runs (mapcar #'decl-name (module-runs module)))
+           (runs (mapcar #'%decl-name (module-runs module)))
            (args (append (list (namestring file) "--main" (module-main-name module)
                                "--out" (namestring out-file)
                                "--match" (or match (format nil "^(~{~a~^|~})$" runs)))

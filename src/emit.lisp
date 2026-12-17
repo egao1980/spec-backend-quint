@@ -12,12 +12,34 @@
 (defun %nl (stream) (format stream "~%~v@{ ~}" *indent* nil))
 (defmacro with-indent (&body body) `(let ((*indent* (+ *indent* 2))) ,@body))
 
-(defun %name (sym) (mangle-name sym))
+(defun %ident-p (string)
+  "A Quint identifier: [a-zA-Z_][a-zA-Z0-9_]*."
+  (and (stringp string)
+       (plusp (length string))
+       (let ((c (char string 0))) (or (char= c #\_) (and (char<= #\a (char-downcase c) #\z))))
+       (every (lambda (c) (or (char= c #\_) (char<= #\0 c #\9) (char<= #\a (char-downcase c) #\z)))
+              string)))
+
+(defun %ident (string)
+  "STRING when it is a Quint identifier, else signal SPEC-EMIT-ERROR: names are
+written into the module text unquoted, so any other text could add code."
+  (if (%ident-p string)
+      string
+      (error 'spec-emit-error
+             :message (format nil "~s is not a Quint identifier ([a-zA-Z_][a-zA-Z0-9_]*)" string))))
+
+(defun %name (sym) (%ident (mangle-name sym)))
+
+(defun %decl-name (decl) (%ident (decl-name decl)))
+
+(defun %type-name (sym) (%ident (mangle-type-name sym)))
+
+(defun %module-name (module) (%ident (module-name module)))
 
 (defun %decl-ref (name)
   "Emitted name for a declared operator / var / const, honouring :AS."
   (let ((d (and *module* (module-find-decl *module* name '(not type-decl)))))
-    (if d (decl-name d) (%name name))))
+    (if d (%decl-name d) (%name name))))
 
 ;;; Types
 
@@ -41,13 +63,13 @@
                        do (format stream "~a: " (%name f)) (emit-type ty stream) (when rest (write-string ", " stream)))
                  (write-string " }" stream))
     (sum-type (loop for ((label . payload) . rest) on (sum-variants type)
-                    do (write-string (mangle-type-name label) stream)
+                    do (write-string (%type-name label) stream)
                        (when payload (write-string "(" stream) (emit-type payload stream) (write-string ")" stream))
                        (when rest (write-string " | " stream))))))
 
 (defun %type-ref-name (sym)
   (let ((d (and *module* (module-find-decl *module* sym 'type-decl))))
-    (if d (decl-name d) (mangle-type-name sym))))
+    (if d (%decl-name d) (%type-name sym))))
 
 ;;; Expressions
 
@@ -74,7 +96,7 @@
                      ((integerp v) (format stream "~d" v))
                      (t (write-string (%name v) stream)))))
     (name-ref (write-string (if (eq (ref-kind e) :param) (%name (ref-name e)) (%decl-ref (ref-name e))) stream))
-    (variant-expr (write-string (mangle-type-name (variant-expr-label e)) stream)
+    (variant-expr (write-string (%type-name (variant-expr-label e)) stream)
                   (when (variant-expr-arg e)
                     (write-string "(" stream) (emit-expr (variant-expr-arg e) stream) (write-string ")" stream)))
     (app (emit-app e stream))
@@ -127,7 +149,7 @@
           do (%nl stream)
              (if (eq label :default)
                  (write-string "| _ => " stream)
-                 (format stream "| ~a~@[(~a)~] => " (mangle-type-name label) (and var (%name var))))
+                 (format stream "| ~a~@[(~a)~] => " (%type-name label) (and var (%name var))))
              (funcall body-emitter body stream)))
   (%nl stream) (write-string "}" stream))
 
@@ -301,13 +323,30 @@ defs without (:returns …) are emitted without parameter annotations."
                (when (and ty annotate) (write-string ": " s) (emit-type ty s))
                (when rest (write-string ", " s))))))
 
+(defun %lines (string)
+  "STRING split at LF, CR LF and CR."
+  (let ((lines '()) (start 0) (n (length string)))
+    (loop for i from 0 below n
+          for c = (char string i)
+          when (member c '(#\Newline #\Return))
+            do (push (subseq string start i) lines)
+               (when (and (char= c #\Return) (< (1+ i) n) (char= (char string (1+ i)) #\Newline))
+                 (incf i))
+               (setf start (1+ i)))
+    (push (subseq string start) lines)
+    (nreverse lines)))
+
 (defun emit-op (op stream)
-  (when (decl-doc op) (%nl stream) (format stream "/// ~a" (decl-doc op)))
+  (when (decl-doc op)
+    ;; One /// comment per line: a bare newline would turn the rest into code.
+    (dolist (line (%lines (decl-doc op)))
+      (%nl stream)
+      (format stream "///~@[ ~a~]" (and (plusp (length line)) line))))
   (%nl stream)
   (let ((keyword (ecase (op-mode op)
                    (:pure-val "pure val") (:pure-def "pure def") (:val "val") (:def "def")
                    (:action "action") (:temporal "temporal") (:run "run"))))
-    (format stream "~a ~a" keyword (decl-name op))
+    (format stream "~a ~a" keyword (%decl-name op))
     (when (or (op-params op) (member (op-mode op) '(:pure-def :def)))
       (format stream "(~a)" (%params-text op)))
     (let ((rt (%return-type op)))
@@ -320,19 +359,19 @@ defs without (:returns …) are emitted without parameter annotations."
 
 (defun emit-decl (d stream)
   (etypecase d
-    (const-decl (%nl stream) (format stream "const ~a: " (decl-name d)) (emit-type (decl-type d) stream))
-    (var-decl (%nl stream) (format stream "var ~a: " (decl-name d)) (emit-type (decl-type d) stream))
-    (type-decl (%nl stream) (format stream "type ~a = " (decl-name d)) (emit-type (type-decl-type d) stream))
-    (assume-decl (%nl stream) (format stream "assume ~a = " (decl-name d)) (emit-expr (op-body d) stream))
+    (const-decl (%nl stream) (format stream "const ~a: " (%decl-name d)) (emit-type (decl-type d) stream))
+    (var-decl (%nl stream) (format stream "var ~a: " (%decl-name d)) (emit-type (decl-type d) stream))
+    (type-decl (%nl stream) (format stream "type ~a = " (%decl-name d)) (emit-type (type-decl-type d) stream))
+    (assume-decl (%nl stream) (format stream "assume ~a = " (%decl-name d)) (emit-expr (op-body d) stream))
     (import-decl
      (%nl stream)
-     (format stream "import ~a" (mangle-type-name (import-module d)))
+     (format stream "import ~a" (%type-name (import-module d)))
      (when (import-overrides d)
        (write-string "(" stream)
        (loop for ((c . x) . rest) on (import-overrides d)
              do (format stream "~a = " (%name c)) (emit-expr x stream) (when rest (write-string ", " stream)))
        (write-string ")" stream))
-     (cond ((import-alias d) (format stream " as ~a" (import-alias d)))
+     (cond ((import-alias d) (format stream " as ~a" (%ident (import-alias d))))
            ((import-wildcard-p d) (write-string ".*" stream))))
     (op-def (emit-op d stream))))
 
@@ -342,17 +381,17 @@ defs without (:returns …) are emitted without parameter annotations."
          (*indent* 0)
          (instance (module-instance module))
          (runs (module-runs module)))
-    (format stream "module ~a {" (module-name module))
+    (format stream "module ~a {" (%module-name module))
     (with-indent
       (dolist (d (module-decls module))
         (unless (and instance (member d runs))
           (emit-decl d stream))))
     (format stream "~%}~%")
     (when instance
-      (format stream "~%module ~a {" (instance-name instance))
+      (format stream "~%module ~a {" (%ident (instance-name instance)))
       (with-indent
         (%nl stream)
-        (format stream "import ~a(" (module-name module))
+        (format stream "import ~a(" (%module-name module))
         (loop for ((c . x) . rest) on (instance-bindings instance)
               do (format stream "~a = " (%decl-ref c)) (emit-expr x stream) (when rest (write-string ", " stream)))
         (write-string ").*" stream)
