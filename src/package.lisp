@@ -4,4 +4,5 @@
            #:*quint-program* #:*java-home* #:*tla2tools*
            #:quint-available-p #:quint-version #:java-available-p
            #:emit-module #:emit-to-string
-           #:run-quint))
+           #:run-quint
+           #:*quint-timeout*))

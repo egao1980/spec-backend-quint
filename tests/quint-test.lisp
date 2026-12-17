@@ -12,6 +12,16 @@
   (ok (signals (typecheck 'spec-protocol.examples:bank :backend (make-quint-backend :program "/nonexistent/quint"))
                'spec-tool-missing-error)))
 
+(deftest quint-call-is-time-bounded
+  ;; `sleep 30` stands in for a quint call that hangs.
+  (if (uiop:os-windows-p)
+      (skip "no sleep(1) on Windows")
+      (let ((start (get-internal-real-time)))
+        (ok (signals (run-quint (make-quint-backend :program "sleep" :timeout 0.5) "30" '())
+                     'spec-tool-error))
+        (ok (< (- (get-internal-real-time) start) (* 10 internal-time-units-per-second))
+            "killed at the timeout"))))
+
 (deftest typecheck-bank
   (with-quint
     (let ((r (typecheck 'spec-protocol.examples:bank)))

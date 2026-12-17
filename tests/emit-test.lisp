@@ -82,3 +82,36 @@
   (let ((text (emit-to-string (find-spec 'spec-protocol.examples:bank))))
     (ok (search "pure def canWithdraw(b: int, n: int): bool =" text))
     (ok (search "action deposit(who: str, n: int): bool =" text))))
+
+;;; spec-backend-quint#3: every docstring line is a /// comment.
+
+(defspec doc-lines (:module "DocLines")
+  (var x int)
+  (val twice "Twice x.
+val injected = 1
+Third line." (* x 2))
+  (action init (setf x 0)))
+
+(deftest multi-line-doc-golden
+  (ok (string= (fixture-text "doc-lines.qnt") (emit-to-string (find-spec 'doc-lines)))
+      "emitted Quint matches tests/fixtures/doc-lines.qnt"))
+
+;;; Names reach the module text unquoted: anything but a Quint identifier
+;;; signals SPEC-EMIT-ERROR (no module text can be injected).
+
+(defspec bad-module-name (:module "Np { } module Evil")
+  (var x int)
+  (action init (setf x 0)))
+
+(defspec bad-var-name (:module "BadVar")
+  (var |x = 1 var y| int)
+  (action init (setf |x = 1 var y| 0)))
+
+                          (defspec bad-as-name (:module "BadAs")
+                            (var x int :as "x: int } module Evil { var y")
+                            (action init (setf x 0)))
+
+                          (deftest names-must-be-identifiers
+                            (ok (signals (emit-to-string (find-spec 'bad-module-name)) 'spec-emit-error))
+                            (ok (signals (emit-to-string (find-spec 'bad-var-name)) 'spec-emit-error))
+                            (ok (signals (emit-to-string (find-spec 'bad-as-name)) 'spec-emit-error)))
