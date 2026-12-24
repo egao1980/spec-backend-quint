@@ -17,7 +17,7 @@ Tested with quint **0.32.0**, Apalache **0.56.1**, OpenJDK 27. Tests skip when q
 
 Safety: every name written into the module (module, decls, fields, labels, `:as` strings) must be a Quint identifier (`[a-zA-Z_][a-zA-Z0-9_]*`), else `spec-emit-error`; docstrings become one `///` line each; the `.qnt` file is `<work dir>/<module>.qnt`. quint runs from an argument list (never a shell line), in its own process group, bounded by `:timeout` (`make-quint-backend`, default `*quint-timeout*` = 1800 s, NIL = none); past it the tree is killed and `spec-tool-error` is signalled. `(:raw …)` stays verbatim Quint by design.
 
-Emitter notes: actions state only what changes, the frame condition `v' = v` is added per branch; annotated parameters get a return type (`(:returns T)` or `bool` for actions); runs live in the `:instance` module, which is the `--main`.
+Emitter notes: actions state only what changes, the frame condition `v' = v` is added per branch, in an order the emitter defines itself (the same text on every Lisp implementation, so a golden `.qnt` frozen on one matches on the others); annotated parameters get a return type (`(:returns T)` or `bool` for actions); runs live in the `:instance` module, which is the `--main`.
 
 ## License
 
