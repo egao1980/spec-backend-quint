@@ -12,7 +12,8 @@
   :in-order-to ((test-op (test-op "spec-backend-quint/tests"))))
 
 (defsystem "spec-backend-quint/tests"
-  :depends-on ("spec-backend-quint" "process-backend-uiop" "json-backend-jzon" "rove")
+  :depends-on ("spec-backend-quint" "process-backend-uiop" "json-backend-jzon"
+               (:version "rove" "0.15.1") (:version "rove-fixtures" "0.1.2"))
   :pathname "tests"
   :serial t
   :components ((:file "package")
