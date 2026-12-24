@@ -96,6 +96,55 @@ Third line." (* x 2))
   (ok (string= (fixture-text "doc-lines.qnt") (emit-to-string (find-spec 'doc-lines)))
       "emitted Quint matches tests/fixtures/doc-lines.qnt"))
 
+;;; spec-backend-quint#5: the order of frame lines is the emitter's own, not that of
+;;; the implementation's UNION / SET-DIFFERENCE. Every branch below frames two or
+;;; more vars.
+
+(defspec frame-order (:module "FrameOrder")
+  (var a int)
+  (var b int)
+  (var c int)
+  (var d int)
+  (var e int)
+  (action init (setf a 0 b 0 c 0 d 0 e 0))
+  (action two-way (if (> a 0) (setf a 0 c 1) (setf e 2 b 1)))
+  (action three-way
+          (match (if (> a 0) :pos (if (< a 0) :neg :zero))
+                 (:pos (setf d 1 a 0))
+                 (:neg (setf b 1 e 1 c 1))
+                 (_ (setf c 2))))
+  (action nested
+          (setf d 1)
+          (if (> a 0)
+              (all (setf e 0) (if (> b 0) (setf b 0 a 1) (setf c 1)))
+              (let ((k 1)) (match (if (> k 0) :pos :zero) (:pos (setf c k b k)) (_ (setf a k))))))
+  (:spec-only
+   (action choice
+           (any (setf a 1 b 1) (setf c 1 d 1 e 1) (if (> e 0) (setf e 0) (setf a 2 d 2))))))
+
+(deftest frame-order-golden
+  (ok (string= (fixture-text "frame-order.qnt") (emit-to-string (find-spec 'frame-order)))
+      "emitted Quint matches tests/fixtures/frame-order.qnt on every implementation"))
+
+(deftest-parametrize var-union-order
+    ((a b expected)
+     ('() '() '())
+     ('() '(x y) '(x y))
+     ('(x y) '() '(x y))
+     ('(x) '(y) '(y x))
+     ('(x y) '(y z) '(z x y))
+     ('(a b c d) '(c e f) '(d b a c e f))
+     ('(c e) '(a b c d) '(d b a c e)))
+  (ok (equal expected (spec-backend-quint::%var-union a b))))
+
+(deftest-parametrize var-difference-order
+    ((a b expected)
+     ('() '(x) '())
+     ('(x y z) '() '(x y z))
+     ('(a b c d e) '(b d) '(e c a))
+     ('(a b) '(a b) '()))
+  (ok (equal expected (spec-backend-quint::%var-difference a b))))
+
 ;;; Names reach the module text unquoted: anything but a Quint identifier
 ;;; signals SPEC-EMIT-ERROR (no module text can be injected).
 

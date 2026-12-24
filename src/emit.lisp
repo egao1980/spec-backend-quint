@@ -202,9 +202,33 @@ written into the module text unquoted, so any other text could add code."
   (let ((d (and *module* (module-find-decl *module* op 'op-def))))
     (and d (eq (op-mode d) :action))))
 
+(defun %var-union (a b)
+  "The vars of A and B, each once. One list empty: the other as given. Else the shorter list
+as given (A when they are equally long), with the vars only the longer one has in front of
+it, last first.
+
+The order of a var list is part of the emitted text (it is the order of the frame lines).
+CL:UNION and CL:SET-DIFFERENCE leave the order of their result to the implementation, so the
+emitter does not use them. This order and that of %VAR-DIFFERENCE are the ones the golden
+.qnt files were frozen with: changing either changes emitted modules."
+  (cond ((null a) b)
+        ((null b) a)
+        (t (multiple-value-bind (short long) (if (<= (length a) (length b)) (values a b) (values b a))
+             (let ((result short))
+               (dolist (v long result)
+                 (unless (member v short :test #'name=) (push v result))))))))
+
+(defun %var-difference (a b)
+  "The vars of A that B lacks, last first; A as given when B is empty. See %VAR-UNION."
+  (if (null b)
+      a
+      (let ((result '()))
+        (dolist (v a result)
+          (unless (member v b :test #'name=) (push v result))))))
+
 (defun assigned-vars (e)
   "List of var symbols assigned anywhere in E, or :ALL when E calls another action."
-  (labels ((union* (a b) (cond ((or (eq a :all) (eq b :all)) :all) (t (union a b :test #'name=))))
+  (labels ((union* (a b) (cond ((or (eq a :all) (eq b :all)) :all) (t (%var-union a b))))
            (walk (e)
              (etypecase e
                (assign-expr (list (assign-var e)))
@@ -267,7 +291,7 @@ written into the module text unquoted, so any other text could add code."
                       (remove-if (lambda (v) (member v assigned :test #'name=)) must-assign))))
     (cond ((and (null missing) (not (typep e 'all-expr))) (emit-action-item e stream must-assign))
           (t (emit-all (if (typep e 'all-expr) e (make-instance 'all-expr :forms (list e)))
-                       stream (set-difference must-assign missing :test #'name=)
+                       stream (%var-difference must-assign missing)
                        :extra-frame missing)))))
 
 (defun emit-all (e stream must-assign &key extra-frame)
