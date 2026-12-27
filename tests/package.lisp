@@ -24,3 +24,8 @@
   `(if (and (quint-available-p) (java-available-p))
        (progn ,@body)
        (skip "JAVA_HOME (JDK >= 17) not set")))
+
+(defmacro with-apalache (&body body)
+  `(if (uiop:os-windows-p)
+       (skip "quint 0.32.0 cannot start apalache-mc.bat (spawn EINVAL)")
+       (with-java ,@body)))

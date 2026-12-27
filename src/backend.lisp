@@ -38,19 +38,31 @@ SPEC-TOOL-ERROR is signalled.")
 (defun %text (octets)
   (if (and octets (plusp (length octets))) (babel:octets-to-string octets :encoding :utf-8) ""))
 
+(defun %java-bin ()
+  "JAVA_HOME's bin/ as a native namestring without a separator at its end."
+  (format nil "~a/bin" (string-right-trim "/\\" *java-home*)))
+
 (defun %environment-with-java ()
   "Environment entries that put JAVA_HOME/bin first on PATH, or NIL to inherit unchanged."
   (when *java-home*
-    (let ((bin (format nil "~a/bin" (string-right-trim "/" *java-home*))))
-      (list (cons "PATH" (format nil "~a:~a" bin (or (uiop:getenv "PATH") "")))
-            (cons "JAVA_HOME" *java-home*)))))
+    (list (cons "PATH" (format nil "~a~a~a" (%java-bin) (uiop:inter-directory-separator)
+                               (or (uiop:getenv "PATH") "")))
+          (cons "JAVA_HOME" *java-home*))))
+
+(defun %program-path (name)
+  "NAME as the file to start. npm installs quint on Windows as quint.cmd, which
+no program lookup finds under the bare name."
+  (or (process-protocol:find-program name)
+      (and (uiop:os-windows-p)
+           (process-protocol:find-program (concatenate 'string name ".cmd")))
+      name))
 
 (defun run-quint (backend subcommand args &key directory java)
   "-> (values exit-code stdout stderr). COMMAND is an argument list, never a
 shell line. Signals SPEC-TOOL-MISSING-ERROR when quint cannot start and
 SPEC-TOOL-ERROR when it runs past the backend's timeout (its process tree
 is killed)."
-  (let ((command (append (list (backend-program backend) subcommand) args))
+  (let ((command (append (list (%program-path (backend-program backend)) subcommand) args))
         (timeout (backend-timeout backend)))
     (handler-case
         (multiple-value-bind (code out err)
@@ -78,7 +90,10 @@ is killed)."
   (and (quint-version backend) t))
 
 (defun java-available-p ()
-  (and *java-home* (probe-file (format nil "~a/bin/java" (string-right-trim "/" *java-home*))) t))
+  (and *java-home*
+       (process-protocol:find-program
+        (format nil "~a/java~:[~;.exe~]" (%java-bin) (uiop:os-windows-p)))
+       t))
 
 ;;; Work directory + files
 
