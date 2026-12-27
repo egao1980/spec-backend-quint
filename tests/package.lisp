@@ -1,5 +1,6 @@
 (defpackage #:spec-backend-quint/tests
   (:use #:cl #:rove #:spec-protocol #:spec-backend-quint)
+  (:shadow #:step) ; an action of the specs
   (:shadowing-import-from #:rove #:run-tests))
 (in-package #:spec-backend-quint/tests)
 
