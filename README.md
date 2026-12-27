@@ -15,7 +15,7 @@
 
 Tested with quint **0.32.0**, Apalache **0.56.1**, OpenJDK 27. Tests skip when quint / Java are absent.
 
-On Windows `verify` (both checkers) and `compile :tlaplus` need an Apalache server already listening on port 8822: quint 0.32.0 itself fails to start `apalache-mc.bat` (`spawn EINVAL`). The other commands work with an npm-installed quint.
+On Windows `verify` (both checkers) and `compile :tlaplus` need an Apalache server already listening on port 8822: quint 0.32.0 itself fails to start `apalache-mc.bat` (`spawn EINVAL`). The other commands work with an npm-installed quint. `(verify-available-p)` says whether `verify` and `compile :tlaplus` can run here: quint and Java are there, and this is not Windows. Use it to skip a test; it does not look for a server.
 
 Safety: every name written into the module (module, decls, fields, labels, `:as` strings) must be a Quint identifier (`[a-zA-Z_][a-zA-Z0-9_]*`), else `spec-emit-error`; docstrings become one `///` line each; the `.qnt` file is `<work dir>/<module>.qnt`. quint runs from an argument list (never a shell line), in its own process group, bounded by `:timeout` (`make-quint-backend`, default `*quint-timeout*` = 1800 s, NIL = none); past it the tree is killed and `spec-tool-error` is signalled. `(:raw …)` stays verbatim Quint by design.
 

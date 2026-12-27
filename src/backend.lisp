@@ -95,6 +95,15 @@ is killed)."
         (format nil "~a/java~:[~;.exe~]" (%java-bin) (uiop:os-windows-p)))
        t))
 
+(defun verify-available-p (&optional (backend (or *spec-backend* (make-quint-backend))))
+  "Whether VERIFY (either checker) and COMPILE-SPEC to :TLAPLUS can run: quint
+and Java are there, and quint can start Apalache. On Windows it cannot:
+quint 0.32.0 fails on apalache-mc.bat (spawn EINVAL), so NIL there. It does
+not look for an Apalache server you started yourself, which quint would use."
+  (and (not (uiop:os-windows-p))
+       (java-available-p)
+       (quint-available-p backend)))
+
 ;;; Work directory + files
 
 (defun %call-with-workdir (backend fn)

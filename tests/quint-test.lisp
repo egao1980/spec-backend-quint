@@ -77,6 +77,19 @@
        (let ((*java-home* (uiop:native-namestring dir)))
          (ok (not (java-available-p)) "a JAVA_HOME without java"))))))
 
+(deftest verify-needs-quint-java-and-a-startable-apalache
+  (call-with-tool
+   (if (uiop:os-windows-p) "bin/java.exe" "bin/java") ""
+   (lambda (dir)
+     (let ((*java-home* (string-right-trim "/\\" (uiop:native-namestring dir)))
+           (no-quint (make-quint-backend :program "/nonexistent/quint")))
+       (ok (not (verify-available-p no-quint)) "no quint")
+       (with-quint
+         (ok (eq (not (uiop:os-windows-p)) (verify-available-p))
+             "quint and Java: everywhere but on Windows")
+         (let ((*java-home* nil))
+           (ok (not (verify-available-p)) "no Java")))))))
+
 (deftest typecheck-bank
   (with-quint
     (let ((r (typecheck 'spec-protocol.examples:bank)))

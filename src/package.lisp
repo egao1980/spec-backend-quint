@@ -5,4 +5,5 @@
            #:quint-available-p #:quint-version #:java-available-p
            #:emit-module #:emit-to-string
            #:run-quint
-           #:*quint-timeout*))
+           #:*quint-timeout*
+           #:verify-available-p))
