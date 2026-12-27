@@ -12,13 +12,13 @@ module Bank {
   action deposit(who: str, n: int): bool = all {
     who.in(accounts),
     (n > 0),
-    balances' = balances.set(who, (balances.get(who) + n)),
+    balances' = balances.put(who, (balances.get(who) + n)),
     status' = Busy(n),
   }
   action withdraw(who: str, n: int): bool = all {
     who.in(accounts),
     canWithdraw(balances.get(who), n),
-    balances' = balances.set(who, (balances.get(who) - n)),
+    balances' = balances.put(who, (balances.get(who) - n)),
     status' = match status {
       | Busy(k) => Busy((k + n))
       | _ => Idle

@@ -59,6 +59,24 @@
         (ok (typep (spec-protocol.mbt:replay-trace (spec-protocol.mbt:make-clos-driver 'spec-protocol.examples:bank) tr)
                    'spec-protocol.examples:bank))))))
 
+(deftest a-map-grows-by-put-in-both-projections
+  (with-quint
+    (let ((r (simulate 'growing-map :seed 1 :n-traces 1 :max-steps 4)))
+      (ok (eq :ok (result-status r)))
+      (let ((m (growing-map-m (spec-protocol.mbt:replay-trace
+                               (spec-protocol.mbt:make-clos-driver 'growing-map)
+                               (first (result-traces r))))))
+        (ok (= 5 (length (map-pairs m))) "a key per step")))))
+
+(deftest set-key-without-the-key-fails-in-both-projections
+  (with-quint
+    (ok (not (eq :ok (handler-case (result-status (simulate 'missing-key :seed 1 :n-traces 1
+                                                                         :max-steps 4))
+                       (spec-error () :signalled))))))
+  (let ((x (make-instance 'missing-key)))
+    (init x)
+    (ok (signals (step x) 'spec-error))))
+
 (deftest simulate-finds-violation
   (with-quint
     ;; an ad-hoc invariant expression that the model can break: a never exceeds 2

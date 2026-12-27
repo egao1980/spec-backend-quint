@@ -96,6 +96,23 @@ Third line." (* x 2))
   (ok (string= (fixture-text "doc-lines.qnt") (emit-to-string (find-spec 'doc-lines)))
       "emitted Quint matches tests/fixtures/doc-lines.qnt"))
 
+;;; spec-protocol#9: PUT may add a key, so it is Quint's put; SET-KEY needs the key and
+;;; is Quint's set.
+
+(defspec growing-map (:module "GrowingMap")
+  (var m (map int int))
+  (action init (setf m (map-lit (0 0))))
+  (action step (setf m (put m (size (keys m)) 1))))
+
+(defspec missing-key (:module "MissingKey")
+  (var m (map int int))
+  (action init (setf m (map-lit (0 0))))
+  (action step (setf m (set-key m (size (keys m)) 1))))
+
+(deftest map-writes-golden
+  (ok (string= (fixture-text "growing-map.qnt") (emit-to-string (find-spec 'growing-map))))
+  (ok (string= (fixture-text "missing-key.qnt") (emit-to-string (find-spec 'missing-key)))))
+
 ;;; spec-backend-quint#5: the order of frame lines is the emitter's own, not that of
 ;;; the implementation's UNION / SET-DIFFERENCE. Every branch below frames two or
 ;;; more vars.
