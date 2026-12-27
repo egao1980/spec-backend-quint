@@ -1,5 +1,5 @@
 (defsystem "spec-backend-quint"
-  :version "0.2.3"
+  :version "0.3.0"
   :description "Quint backend for spec-protocol: emit .qnt, drive quint typecheck/run/test/verify/compile"
   :author "Nikolai Matiushev"
   :license "MIT"
