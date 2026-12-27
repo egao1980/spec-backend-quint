@@ -10,10 +10,12 @@
 
 | Env | Purpose |
 |-----|---------|
-| `QUINT_BIN` | quint executable (default `quint` on PATH); `npm install --prefix /tmp/quint-tool @informalsystems/quint` |
+| `QUINT_BIN` | quint executable (default `quint` on PATH, `quint.cmd` too on Windows, where npm installs that); `npm install --prefix /tmp/quint-tool @informalsystems/quint` |
 | `JAVA_HOME` | JDK ≥ 17 for `verify` (Apalache, `:checker :apalache`) and `compile :tlaplus`; `--backend tlc` uses Apalache's bundled TLC |
 
 Tested with quint **0.32.0**, Apalache **0.56.1**, OpenJDK 27. Tests skip when quint / Java are absent.
+
+On Windows `verify` (both checkers) and `compile :tlaplus` need an Apalache server already listening on port 8822: quint 0.32.0 itself fails to start `apalache-mc.bat` (`spawn EINVAL`). The other commands work with an npm-installed quint.
 
 Safety: every name written into the module (module, decls, fields, labels, `:as` strings) must be a Quint identifier (`[a-zA-Z_][a-zA-Z0-9_]*`), else `spec-emit-error`; docstrings become one `///` line each; the `.qnt` file is `<work dir>/<module>.qnt`. quint runs from an argument list (never a shell line), in its own process group, bounded by `:timeout` (`make-quint-backend`, default `*quint-timeout*` = 1800 s, NIL = none); past it the tree is killed and `spec-tool-error` is signalled. `(:raw …)` stays verbatim Quint by design.
 
